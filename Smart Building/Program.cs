@@ -6,7 +6,8 @@ using Smart_Building.Data;
 using Smart_Building.Services;
 using System.Text;
 using System.Text.Json.Serialization;
-
+using Smart_Building.Patterns.Behavioral.Observer;
+using Smart_Building.Simulator;
 var builder = WebApplication.CreateBuilder(args);
 
 // Database
@@ -31,6 +32,11 @@ builder.Services.AddControllers()
     });
 
 builder.Services.AddOpenApi();
+// P4: Services, Observer, Simulator
+builder.Services.AddScoped<EnergyService>();
+builder.Services.AddSingleton<SensorHub>();
+builder.Services.AddSingleton<AlertService>();
+builder.Services.AddHostedService<DeviceSimulator>();
 
 // Swagger
 builder.Services.AddEndpointsApiExplorer();
@@ -63,6 +69,11 @@ builder.Services.AddAuthentication(
 builder.Services.AddAuthorization();
 
 var app = builder.Build();
+
+// P4: subscribe AlertService to SensorHub (Observer pattern)
+var sensorHub = app.Services.GetRequiredService<SensorHub>();
+var alertService = app.Services.GetRequiredService<AlertService>();
+sensorHub.Attach(alertService);
 
 // Seed Database
 using (var scope = app.Services.CreateScope())
