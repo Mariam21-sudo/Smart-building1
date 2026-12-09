@@ -4,6 +4,9 @@ using Microsoft.IdentityModel.Tokens;
 using Smart_Building.Data;
 using Smart_Building.Services;
 using System.Text;
+using Smart_Building.Patterns.Behavioral.Observer;
+using Smart_Building.Services;
+using Smart_Building.Simulator;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -21,6 +24,11 @@ builder.Services.AddControllers();
 builder.Services.AddScoped<PredictionService>();
 builder.Services.AddScoped<ScoreService>();
 builder.Services.AddOpenApi();
+// P4: Services, Observer, Simulator
+builder.Services.AddScoped<EnergyService>();
+builder.Services.AddSingleton<SensorHub>();
+builder.Services.AddSingleton<AlertService>();
+builder.Services.AddHostedService<DeviceSimulator>();
 
 // JWT Authentication
 var jwtKey = builder.Configuration["Jwt:Key"]
@@ -49,6 +57,11 @@ builder.Services.AddAuthentication(
 builder.Services.AddAuthorization();
 
 var app = builder.Build();
+
+// P4: subscribe AlertService to SensorHub (Observer pattern)
+var sensorHub = app.Services.GetRequiredService<SensorHub>();
+var alertService = app.Services.GetRequiredService<AlertService>();
+sensorHub.Attach(alertService);
 
 // Seed Database
 using (var scope = app.Services.CreateScope())
