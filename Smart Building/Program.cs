@@ -19,13 +19,15 @@ var connectionString = builder.Configuration
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(connectionString));
 
-// Controllers
+// Controllers + IgnoreCycles
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
     {
         options.JsonSerializerOptions.ReferenceHandler =
             ReferenceHandler.IgnoreCycles;
     });
+
+// OpenAPI
 builder.Services.AddOpenApi();
 
 // P4: Services, Observer, Simulator
@@ -64,7 +66,13 @@ builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
-// P4: subscribe AlertService to SensorHub
+// OpenAPI endpoint
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();
+}
+
+// Connect SensorHub to AlertService
 var sensorHub = app.Services.GetRequiredService<SensorHub>();
 var alertService = app.Services.GetRequiredService<AlertService>();
 sensorHub.Attach(alertService);
@@ -80,11 +88,6 @@ using (var scope = app.Services.CreateScope())
 }
 
 // Middleware
-if (app.Environment.IsDevelopment())
-{
-    app.MapOpenApi();
-}
-
 app.UseHttpsRedirection();
 
 app.UseAuthentication();
