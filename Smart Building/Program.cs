@@ -27,8 +27,9 @@ builder.Services.AddControllers()
             ReferenceHandler.IgnoreCycles;
     });
 
-// OpenAPI
-builder.Services.AddOpenApi();
+// Swagger
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen();
 
 // P4: Services, Observer, Simulator
 builder.Services.AddScoped<PredictionService>();
@@ -66,11 +67,9 @@ builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
-// OpenAPI endpoint
-if (app.Environment.IsDevelopment())
-{
-    app.MapOpenApi();
-}
+// Swagger UI
+app.UseSwagger();
+app.UseSwaggerUI();
 
 // Connect SensorHub to AlertService
 var sensorHub = app.Services.GetRequiredService<SensorHub>();
