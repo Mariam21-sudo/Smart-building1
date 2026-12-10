@@ -5,10 +5,13 @@ using Smart_Building.Patterns.Behavioral.Observer;
 
 namespace Smart_Building.Simulator;
 
-// بيولّد قراءات وهمية كل كام ثانية وبيبعتها لـ SensorHub
+// بيولّد قراءات وهمية لعدّادات الكهربا كل كام ثانية وبيبعتها لـ SensorHub
 // BackgroundService = خدمة شغالة في الخلفية طول ما البرنامج شغال
 public class DeviceSimulator : BackgroundService
 {
+    // اسم نوع الجهاز زي ما هو مكتوب في SeedData
+    private const string MeterTypeName = "Electricity Meter";
+
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly SensorHub _hub;
     private readonly Random _random = new();
@@ -28,16 +31,17 @@ public class DeviceSimulator : BackgroundService
                 using var scope = _scopeFactory.CreateScope();
                 var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-                // بنجيب الأجهزة اللي شغالة (Status = "On")
-                var devices = await context.Devices
-                    .Where(d => d.Status == "On")
+                // عدّادات الكهربا بس، وحالتها Active أو On
+                var meters = await context.Devices
+                    .Where(d => d.DeviceType.Name == MeterTypeName
+                                && (d.Status == "Active" || d.Status == "On"))
                     .ToListAsync(stoppingToken);
 
-                foreach (var device in devices)
+                foreach (var meter in meters)
                 {
                     var reading = new DeviceReading
                     {
-                        DeviceId = device.Id,
+                        DeviceId = meter.Id,
                         Ts = DateTime.UtcNow,
                         // قيمة عشوائية بين 0.5 و 12 كيلوواط ساعة
                         Value = Math.Round((decimal)(_random.NextDouble() * 11.5 + 0.5), 2),
@@ -51,14 +55,26 @@ public class DeviceSimulator : BackgroundService
                     _hub.Notify(reading);
                 }
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (OperationCanceledException)
             {
-                // لو حصل خطأ، منوقفش المحاكي، نطبعه ونكمّل
+                // البرنامج بيتقفل: نخرج من اللوب بهدوء
+                break;
+            }
+            catch (Exception ex)
+            {
+                // لو حصل خطأ تاني، منوقفش المحاكي، نطبعه ونكمّل
                 Console.WriteLine("Simulator error: " + ex.Message);
             }
 
-            // نستنى 10 ثواني قبل الدورة الجاية
-            await Task.Delay(TimeSpan.FromSeconds(10), stoppingToken);
+            try
+            {
+                // نستنى 10 ثواني قبل الدورة الجاية
+                await Task.Delay(TimeSpan.FromSeconds(10), stoppingToken);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
         }
     }
 }

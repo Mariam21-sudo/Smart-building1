@@ -2,10 +2,11 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Smart_Building.Data;
-using System.Text;
 using Smart_Building.Patterns.Behavioral.Observer;
 using Smart_Building.Services;
 using Smart_Building.Simulator;
+using System.Text;
+using System.Text.Json.Serialization;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -19,9 +20,17 @@ builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(connectionString));
 
 // Controllers
-builder.Services.AddControllers();
+builder.Services.AddControllers()
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.ReferenceHandler =
+            ReferenceHandler.IgnoreCycles;
+    });
 builder.Services.AddOpenApi();
+
 // P4: Services, Observer, Simulator
+builder.Services.AddScoped<PredictionService>();
+builder.Services.AddScoped<ScoreService>();
 builder.Services.AddScoped<EnergyService>();
 builder.Services.AddSingleton<SensorHub>();
 builder.Services.AddSingleton<AlertService>();
@@ -55,7 +64,7 @@ builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
-// P4: subscribe AlertService to SensorHub (Observer pattern)
+// P4: subscribe AlertService to SensorHub
 var sensorHub = app.Services.GetRequiredService<SensorHub>();
 var alertService = app.Services.GetRequiredService<AlertService>();
 sensorHub.Attach(alertService);
