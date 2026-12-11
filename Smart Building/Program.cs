@@ -1,13 +1,15 @@
 
+
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Smart_Building.Data;
 using Smart_Building.Services;
-using System.Text;
-using System.Text.Json.Serialization;
 using Smart_Building.Patterns.Behavioral.Observer;
 using Smart_Building.Simulator;
+using System.Text;
+using System.Text.Json.Serialization;
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Database
@@ -22,6 +24,14 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 // Services
 builder.Services.AddScoped<PredictionService>();
 builder.Services.AddScoped<ScoreService>();
+builder.Services.AddScoped<EnergyService>();
+
+// Observer Pattern
+builder.Services.AddSingleton<SensorHub>();
+builder.Services.AddSingleton<AlertService>();
+
+// Background Simulator
+builder.Services.AddHostedService<DeviceSimulator>();
 
 // Controllers
 builder.Services.AddControllers()
@@ -32,11 +42,6 @@ builder.Services.AddControllers()
     });
 
 builder.Services.AddOpenApi();
-// P4: Services, Observer, Simulator
-builder.Services.AddScoped<EnergyService>();
-builder.Services.AddSingleton<SensorHub>();
-builder.Services.AddSingleton<AlertService>();
-builder.Services.AddHostedService<DeviceSimulator>();
 
 // Swagger
 builder.Services.AddEndpointsApiExplorer();
@@ -70,9 +75,10 @@ builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
-// P4: subscribe AlertService to SensorHub (Observer pattern)
+// Subscribe AlertService to SensorHub
 var sensorHub = app.Services.GetRequiredService<SensorHub>();
 var alertService = app.Services.GetRequiredService<AlertService>();
+
 sensorHub.Attach(alertService);
 
 // Seed Database
@@ -82,6 +88,7 @@ using (var scope = app.Services.CreateScope())
         .GetRequiredService<AppDbContext>();
 
     SeedData.Seed(context);
+
     Console.WriteLine("SeedData executed successfully!");
 }
 
