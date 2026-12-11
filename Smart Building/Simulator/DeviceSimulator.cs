@@ -52,7 +52,8 @@ public class DeviceSimulator : BackgroundService
                         case "Climate":
                         case "Meter":
                             value = Math.Round(
-                                (decimal)(_random.NextDouble() * 11.5 + 0.5), 2);
+                                (decimal)(_random.NextDouble() * 11.5 + 0.5),
+                                2);
                             unit = "kWh";
                             break;
 
@@ -95,12 +96,21 @@ public class DeviceSimulator : BackgroundService
             }
             catch (Exception ex)
             {
-                Console.WriteLine("Simulator error: " + ex.Message);
+                Console.WriteLine(
+                    "Simulator error: " + ex.Message);
             }
 
-            await Task.Delay(
-                TimeSpan.FromSeconds(10),
-                stoppingToken);
+            try
+            {
+                await Task.Delay(
+                    TimeSpan.FromSeconds(60),
+                    stoppingToken);
+            }
+            catch (OperationCanceledException)
+                when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
         }
     }
 }

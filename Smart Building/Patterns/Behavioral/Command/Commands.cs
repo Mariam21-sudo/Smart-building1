@@ -15,22 +15,31 @@ public interface ICommand
 public class TurnOnCommand : ICommand
 {
     private readonly Device _device;
-    private readonly AppDbContext? _context;
+    private readonly AppDbContext _context;
     private string _previousStatus = string.Empty;
 
-    public TurnOnCommand(Device device, AppDbContext? context = null)
+    public TurnOnCommand(Device device, AppDbContext context)
     {
         _device = device;
         _context = context;
+    }
+
+    // Constructor used when restoring a previous status
+    public TurnOnCommand(
+        Device device,
+        AppDbContext context,
+        string previousStatus)
+    {
+        _device = device;
+        _context = context;
+        _previousStatus = previousStatus;
     }
 
     public void Execute()
     {
         _previousStatus = _device.Status;
 
-        IDeviceState current =
-            StateLookup.FromStatus(_device.Status);
-
+        IDeviceState current = StateLookup.FromStatus(_device.Status);
         _device.Status = current.On().Name;
 
         SaveChanges();
@@ -44,11 +53,14 @@ public class TurnOnCommand : ICommand
 
     private void SaveChanges()
     {
-        if (_context == null)
-            return;
+        var entry = _context.Entry(_device);
 
-        if (_context.Entry(_device).State == EntityState.Detached)
+        if (entry.State == EntityState.Detached)
+        {
             _context.Devices.Attach(_device);
+            _context.Entry(_device)
+                .Property(d => d.Status).IsModified = true;
+        }
 
         _context.SaveChanges();
     }
@@ -57,22 +69,31 @@ public class TurnOnCommand : ICommand
 public class TurnOffCommand : ICommand
 {
     private readonly Device _device;
-    private readonly AppDbContext? _context;
+    private readonly AppDbContext _context;
     private string _previousStatus = string.Empty;
 
-    public TurnOffCommand(Device device, AppDbContext? context = null)
+    public TurnOffCommand(Device device, AppDbContext context)
     {
         _device = device;
         _context = context;
+    }
+
+    // Constructor used when restoring a previous status
+    public TurnOffCommand(
+        Device device,
+        AppDbContext context,
+        string previousStatus)
+    {
+        _device = device;
+        _context = context;
+        _previousStatus = previousStatus;
     }
 
     public void Execute()
     {
         _previousStatus = _device.Status;
 
-        IDeviceState current =
-            StateLookup.FromStatus(_device.Status);
-
+        IDeviceState current = StateLookup.FromStatus(_device.Status);
         _device.Status = current.Off().Name;
 
         SaveChanges();
@@ -86,11 +107,14 @@ public class TurnOffCommand : ICommand
 
     private void SaveChanges()
     {
-        if (_context == null)
-            return;
+        var entry = _context.Entry(_device);
 
-        if (_context.Entry(_device).State == EntityState.Detached)
+        if (entry.State == EntityState.Detached)
+        {
             _context.Devices.Attach(_device);
+            _context.Entry(_device)
+                .Property(d => d.Status).IsModified = true;
+        }
 
         _context.SaveChanges();
     }

@@ -1,3 +1,4 @@
+
 using Microsoft.EntityFrameworkCore;
 using Smart_Building.Data;
 using Smart_Building.Models;
@@ -14,13 +15,19 @@ namespace Smart_Building.Services
             _context = context;
         }
 
-        // ÌÃ„⁄ ﬁ—«¡«  ⁄œ«œ«  «·ﬂÂ—»«¡ ÊÌÕ”» ≈Ã„«·Ì ﬂ· ‘Â—
+        // Get monthly electricity consumption for a building
         public async Task<List<DeviceReading>> GetMonthlyConsumptionAsync(int buildingId)
         {
             var readings = await _context.DeviceReadings
-                .Where(r => r.Device.DeviceType.Name == "Electricity Meter"
-                         && r.Device.Room.Floor.BuildingId == buildingId)
-                .Select(r => new { r.Ts, r.Value })
+                .Where(r =>
+                    r.Device.DeviceType.Name == "Electricity Meter" &&
+                    r.Device.Room.Floor.BuildingId == buildingId &&
+                    r.Unit == "kWh")
+                .Select(r => new
+                {
+                    r.Ts,
+                    r.Value
+                })
                 .ToListAsync();
 
             return readings
@@ -29,20 +36,26 @@ namespace Smart_Building.Services
                 .Select(g => new DeviceReading
                 {
                     Ts = g.Key,
-                    Value = g.Sum(x => x.Value)
+                    Value = g.Sum(x => x.Value),
+                    Unit = "kWh"
                 })
                 .ToList();
         }
 
-        // Ì Êﬁ⁄ «” Â·«ﬂ «·‘Â— «·Ã«Ì ÊÌÕ›ŸÂ
-        // method: "average" √Ê "trend"
+        // Predict next month's consumption using the selected strategy
         public async Task<Prediction?> PredictAsync(int buildingId, string method)
         {
-            IPredictionStrategy strategy = method.ToLowerInvariant() switch
+            if (string.IsNullOrWhiteSpace(method))
+                throw new ArgumentException("Prediction method is required.");
+
+            method = method.Trim().ToLowerInvariant();
+
+            IPredictionStrategy strategy = method switch
             {
                 "average" => new AverageStrategy(),
                 "trend" => new TrendStrategy(),
-                _ => throw new ArgumentException("Method must be 'average' or 'trend'.")
+                _ => throw new ArgumentException(
+                    "Method must be 'average' or 'trend'.")
             };
 
             var monthly = await GetMonthlyConsumptionAsync(buildingId);
@@ -54,18 +67,19 @@ namespace Smart_Building.Services
 
             var now = DateTime.UtcNow;
             var nextMonth = new DateTime(now.Year, now.Month, 1).AddMonths(1);
-            var methodName = method.ToLowerInvariant();
 
             var existing = await _context.Predictions.FirstOrDefaultAsync(p =>
                 p.BuildingId == buildingId &&
                 p.Period == nextMonth &&
-                p.Method == methodName);
+                p.Method == method);
 
             if (existing != null)
             {
                 existing.PredictedKwh = predictedKwh;
                 existing.CreatedAt = now;
+
                 await _context.SaveChangesAsync();
+
                 return existing;
             }
 
@@ -74,7 +88,7 @@ namespace Smart_Building.Services
                 BuildingId = buildingId,
                 Period = nextMonth,
                 PredictedKwh = predictedKwh,
-                Method = methodName,
+                Method = method,
                 CreatedAt = now
             };
 

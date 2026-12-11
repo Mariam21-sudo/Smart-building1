@@ -8,7 +8,7 @@ namespace Smart_Building.Patterns.Behavioral.Strategies
         decimal Predict(IEnumerable<DeviceReading> readings);
     }
 
-    // Predict using the average of recent readings
+    // Predict using the average of the last 3 months
     public class AverageStrategy : IPredictionStrategy
     {
         public decimal Predict(IEnumerable<DeviceReading> readings)
@@ -27,7 +27,7 @@ namespace Smart_Building.Patterns.Behavioral.Strategies
         }
     }
 
-    // Predict using the linear trend of readings
+    // Predict using the linear trend of monthly consumption
     public class TrendStrategy : IPredictionStrategy
     {
         public decimal Predict(IEnumerable<DeviceReading> readings)

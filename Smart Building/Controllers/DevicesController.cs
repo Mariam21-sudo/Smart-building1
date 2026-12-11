@@ -1,7 +1,10 @@
+
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Smart_Building.Data;
 using Smart_Building.Models;
+using Smart_Building.Patterns.Behavioral.Command;
+using System.Collections.Concurrent;
 
 namespace Smart_Building.Controllers
 {
@@ -10,6 +13,10 @@ namespace Smart_Building.Controllers
     public class DevicesController : ControllerBase
     {
         private readonly AppDbContext _context;
+
+        // Stores previous statuses for each device
+        private static readonly ConcurrentDictionary<int, ConcurrentStack<string>>
+            _statusHistory = new();
 
         public DevicesController(AppDbContext context)
         {
@@ -69,6 +76,7 @@ namespace Smart_Building.Controllers
         public async Task<IActionResult> Create(DeviceRequest request)
         {
             var error = await ValidateAsync(request);
+
             if (error != null)
                 return BadRequest(error);
 
@@ -107,6 +115,7 @@ namespace Smart_Building.Controllers
                 return NotFound("Device not found.");
 
             var error = await ValidateAsync(request);
+
             if (error != null)
                 return BadRequest(error);
 
@@ -114,6 +123,7 @@ namespace Smart_Building.Controllers
             device.TypeId = request.TypeId;
             device.Vendor = request.Vendor.Trim();
             device.Serial = request.Serial.Trim();
+
             device.Status = string.IsNullOrWhiteSpace(request.Status)
                 ? device.Status
                 : request.Status.Trim();
@@ -145,6 +155,36 @@ namespace Smart_Building.Controllers
             return await ChangeStatus(id, "Off");
         }
 
+        // POST: api/devices/5/undo
+        [HttpPost("{id}/undo")]
+        public async Task<IActionResult> Undo(int id)
+        {
+            var device = await _context.Devices.FindAsync(id);
+
+            if (device == null)
+                return NotFound("Device not found.");
+
+            if (!_statusHistory.TryGetValue(id, out var history) ||
+                !history.TryPop(out var previousStatus))
+            {
+                return BadRequest("No previous status to undo.");
+            }
+
+            ICommand command = new TurnOnCommand(
+                device,
+                _context,
+                previousStatus);
+
+            command.Undo();
+
+            return Ok(new
+            {
+                device.Id,
+                device.Status,
+                Message = "Last status change undone successfully."
+            });
+        }
+
         // DELETE: api/devices/5
         [HttpDelete("{id}")]
         public async Task<IActionResult> Delete(int id)
@@ -161,16 +201,20 @@ namespace Smart_Building.Controllers
                 await _context.AuditLogs.AnyAsync(a => a.DeviceId == id);
 
             if (hasRelatedData)
+            {
                 return BadRequest(
                     "Cannot delete a device that has readings, schedules, alerts or logs.");
+            }
 
             _context.Devices.Remove(device);
             await _context.SaveChangesAsync();
 
+            _statusHistory.TryRemove(id, out _);
+
             return NoContent();
         }
 
-        // Helper: change device status
+        // Helper: change device status using Command Pattern
         private async Task<IActionResult> ChangeStatus(int id, string status)
         {
             var device = await _context.Devices.FindAsync(id);
@@ -178,13 +222,32 @@ namespace Smart_Building.Controllers
             if (device == null)
                 return NotFound("Device not found.");
 
-            device.Status = status;
-            await _context.SaveChangesAsync();
+            // Save the current status before changing it
+            _statusHistory
+                .GetOrAdd(id, _ => new ConcurrentStack<string>())
+                .Push(device.Status);
 
-            return Ok(new { device.Id, device.Status });
+            ICommand command;
+
+            if (status == "On")
+            {
+                command = new TurnOnCommand(device, _context);
+            }
+            else
+            {
+                command = new TurnOffCommand(device, _context);
+            }
+
+            command.Execute();
+
+            return Ok(new
+            {
+                device.Id,
+                device.Status
+            });
         }
 
-        // Helper: validate the request, returns an error message or null
+        // Helper: validate the request
         private async Task<string?> ValidateAsync(DeviceRequest request)
         {
             if (string.IsNullOrWhiteSpace(request.Vendor))
@@ -195,11 +258,13 @@ namespace Smart_Building.Controllers
 
             var roomExists = await _context.Rooms
                 .AnyAsync(r => r.Id == request.RoomId);
+
             if (!roomExists)
                 return "Room was not found.";
 
             var typeExists = await _context.DeviceTypes
                 .AnyAsync(t => t.Id == request.TypeId);
+
             if (!typeExists)
                 return "Device type was not found.";
 
@@ -207,7 +272,7 @@ namespace Smart_Building.Controllers
         }
     }
 
-    // Device DTO (the data the client sends us)
+    // Device DTO
     public class DeviceRequest
     {
         public int RoomId { get; set; }

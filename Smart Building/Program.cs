@@ -1,5 +1,4 @@
 
-
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -31,7 +30,10 @@ builder.Services.AddSingleton<SensorHub>();
 builder.Services.AddSingleton<AlertService>();
 
 // Background Simulator
-builder.Services.AddHostedService<DeviceSimulator>();
+if (builder.Configuration.GetValue<bool>("Simulator:Enabled"))
+{
+    builder.Services.AddHostedService<DeviceSimulator>();
+}
 
 // Controllers
 builder.Services.AddControllers()
